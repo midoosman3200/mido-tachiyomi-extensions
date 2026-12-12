@@ -1,0 +1,13 @@
+.gradle/
+build/
+*/build/
+local.properties
+*.jks
+*.keystore
+signingkey*
+repo-output/
+.idea/
+*.iml
+# Text-only repository: CI installs pinned Gradle, so the binary wrapper
+# jar is not committed. Regenerate locally with: gradle wrapper --gradle-version 8.9
+gradle/wrapper/gradle-wrapper.jar

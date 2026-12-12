@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Open-book foreground drawn as vector paths; safe zone for adaptive icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- flame / sun dot above the book -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M54,12 C60,20 65,25 65,32 a11,11 0 1,1 -22,0 C43,25 48,20 54,12 Z" />
+    <!-- left page -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,46 C46,40 34,38 24,40 L24,82 C34,80 46,82 54,88 Z" />
+    <!-- right page -->
+    <path
+        android:fillColor="#E0F2F1"
+        android:pathData="M54,46 C62,40 74,38 84,40 L84,82 C74,80 62,82 54,88 Z" />
+    <!-- spine -->
+    <path
+        android:strokeColor="#0F766E"
+        android:strokeWidth="3"
+        android:pathData="M54,46 L54,88" />
+    <!-- text lines on the pages -->
+    <path
+        android:strokeColor="#0F766E"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M31,52 C38,51 44,52 49,55" />
+    <path
+        android:strokeColor="#0F766E"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M31,63 C38,62 44,63 49,66" />
+    <path
+        android:strokeColor="#0F766E"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M59,55 C64,52 70,51 77,52" />
+    <path
+        android:strokeColor="#0F766E"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M59,66 C64,63 70,62 77,63" />
+</vector>

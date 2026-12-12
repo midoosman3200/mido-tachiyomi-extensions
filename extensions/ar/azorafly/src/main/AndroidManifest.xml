@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-feature android:name="tachiyomi.extension" />
+    <application
+        android:label="Tachiyomi: AzoraFly"
+        android:icon="@drawable/ic_launcher"
+        android:roundIcon="@drawable/ic_launcher_round"
+        android:allowBackup="false">
+        <meta-data
+            android:name="tachiyomi.extension.class"
+            android:value=".AzoraFly" />
+        <meta-data
+            android:name="tachiyomi.extension.nsfw"
+            android:value="0" />
+        <meta-data
+            android:name="tachiyomi.extension.hasReadme"
+            android:value="0" />
+        <meta-data
+            android:name="tachiyomi.extension.hasChangelog"
+            android:value="0" />
+    </application>
+</manifest>
