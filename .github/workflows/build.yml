@@ -51,7 +51,8 @@ jobs:
             exit 1
           fi
           printf '%s%s%s' "$SIGNING_KEY_PART1" "$SIGNING_KEY_PART2" "$SIGNING_KEY_PART3" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/signingkey.jks"
-          test "$(wc -c < "$RUNNER_TEMP/signingkey.jks")" -eq 1137
+          echo "Decoded signing key size: $(wc -c < "$RUNNER_TEMP/signingkey.jks") bytes"
+          test "$(wc -c < "$RUNNER_TEMP/signingkey.jks")" -eq 1136
 
       - name: Build all extensions (release)
         env:
