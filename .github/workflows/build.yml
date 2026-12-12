@@ -42,13 +42,16 @@ jobs:
 
       - name: Decode signing key
         env:
-          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_KEY_PART1: ${{ secrets.SIGNING_KEY_PART1 }}
+          SIGNING_KEY_PART2: ${{ secrets.SIGNING_KEY_PART2 }}
+          SIGNING_KEY_PART3: ${{ secrets.SIGNING_KEY_PART3 }}
         run: |
-          if [ -z "$SIGNING_KEY" ]; then
-            echo "::error::Secret SIGNING_KEY is missing. See README.md (signing key section)."
+          if [ -z "$SIGNING_KEY_PART1" ] || [ -z "$SIGNING_KEY_PART2" ] || [ -z "$SIGNING_KEY_PART3" ]; then
+            echo "::error::Signing key secrets are missing. See README.md (signing key section)."
             exit 1
           fi
-          echo "$SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/signingkey.jks"
+          printf '%s%s%s' "$SIGNING_KEY_PART1" "$SIGNING_KEY_PART2" "$SIGNING_KEY_PART3" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/signingkey.jks"
+          test "$(wc -c < "$RUNNER_TEMP/signingkey.jks")" -eq 1137
 
       - name: Build all extensions (release)
         env:
