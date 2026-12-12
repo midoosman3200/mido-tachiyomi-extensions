@@ -60,7 +60,7 @@ android {
 androidComponents {
     onVariants { variant ->
         variant.outputs.forEach { output ->
-            output.outputFileName.set("tachiyomi-ar.azorafly-v$libVersion.$extVersionCode.apk")
+            (output as com.android.build.api.variant.impl.VariantOutputImpl).outputFileName.set("tachiyomi-ar.azorafly-v$libVersion.$extVersionCode.apk")
         }
     }
 }

@@ -56,7 +56,8 @@
 keytool -genkeypair -v \
   -keystore signingkey.jks \
   -alias mido \
-  -keyalg RSA -keysize 2048 -validity 10000
+  -keyalg EC -groupname secp256r1 -sigalg SHA256withECDSA \
+  -validity 10000
 ```
 
 سيطلب منك كلمة مرور للمخزن (`KEY_STORE_PASSWORD`) وكلمة مرور للمفتاح
@@ -66,11 +67,13 @@ keytool -genkeypair -v \
 ### 3. إضافة Secrets في GitHub
 
 من صفحة المستودع: **Settings ← Secrets and variables ← Actions ← New repository secret**،
-وأضف الأربعة التالية:
+وأضف الستة التالية:
 
 | الاسم | القيمة |
 |---|---|
-| `SIGNING_KEY` | محتوى ملف `signingkey.jks` مشفرًا بـ base64 (انظر الأمر بالأسفل) |
+| `SIGNING_KEY_PART1` | أول 700 حرف من محتوى `signingkey.jks` مشفرًا بـ base64 |
+| `SIGNING_KEY_PART2` | الـ700 حرف التالية من ناتج base64 |
+| `SIGNING_KEY_PART3` | بقية ناتج base64 |
 | `ALIAS` | اسم المستعار، مثل `mido` |
 | `KEY_STORE_PASSWORD` | كلمة مرور مخزن المفاتيح |
 | `KEY_PASSWORD` | كلمة مرور المفتاح |
@@ -86,7 +89,10 @@ base64 -i signingkey.jks
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("signingkey.jks"))
 ```
 
-انسخ الناتج كاملًا والصقه كقيمة لـ `SIGNING_KEY`.
+قسّم الناتج بالترتيب إلى أجزاء لا يزيد كل جزء منها عن 700 حرف،
+والصقها في `SIGNING_KEY_PART1` و`SIGNING_KEY_PART2`
+و`SIGNING_KEY_PART3`. عدد الأجزاء في هذا المشروع 3 لأن مفتاح EC
+صغير؛ وسيجمعها الـ workflow بالترتيب نفسه قبل فك base64.
 
 ### 4. تشغيل GitHub Actions
 

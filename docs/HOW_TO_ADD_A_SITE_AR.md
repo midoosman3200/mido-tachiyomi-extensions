@@ -293,7 +293,7 @@ android {
 androidComponents {
     onVariants { variant ->
         variant.outputs.forEach { output ->
-            output.outputFileName.set("tachiyomi-ar.example-v$libVersion.$extVersionCode.apk")
+            (output as com.android.build.api.variant.impl.VariantOutputImpl).outputFileName.set("tachiyomi-ar.example-v$libVersion.$extVersionCode.apk")
         }
     }
 }
@@ -872,7 +872,8 @@ Tachiyomi هيرفضوا التحديثات. المفتاح ده **سرّك ال
 keytool -genkeypair -v \
   -keystore signingkey.jks \
   -alias mido \
-  -keyalg RSA -keysize 2048 -validity 10000
+  -keyalg EC -groupname secp256r1 -sigalg SHA256withECDSA \
+  -validity 10000
 ```
 
 هيطلب كلمة مرور للمخزن وكلمة مرور للمفتاح. **احفظ ملف
@@ -892,13 +893,19 @@ base64 -i signingkey.jks
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("signingkey.jks"))
 ```
 
+قسّم ناتج الـ base64 بالترتيب إلى أجزاء، كل جزء بحد أقصى
+700 حرف. عدد الأجزاء في المشروع ده 3 لأن مفتاح EC صغير،
+والـ workflow هيجمعهم بنفس الترتيب قبل فك الـ base64.
+
 وبعدين في GitHub: افتح الـ repository ← **Settings** ←
 **Secrets and variables** ← **Actions** ← **New repository
-secret**، وضيف الأربعة دول:
+secret**، وضيف الستة دول:
 
 | الاسم | القيمة |
 |---|---|
-| `SIGNING_KEY` | ناتج الـ base64 كامل |
+| `SIGNING_KEY_PART1` | أول 700 حرف من ناتج الـ base64 |
+| `SIGNING_KEY_PART2` | الـ700 حرف اللي بعدهم |
+| `SIGNING_KEY_PART3` | بقية ناتج الـ base64 |
 | `ALIAS` | اسم المستعار (مثلًا `mido`) |
 | `KEY_STORE_PASSWORD` | كلمة مرور مخزن المفاتيح |
 | `KEY_PASSWORD` | كلمة مرور المفتاح |
@@ -926,7 +933,8 @@ git push origin main
 1. يسحب الكود من فرع `main`.
 2. يثبت JDK 17 و **Gradle 8.9** (المثبت بالإصدار، لأن المشروع
    مفيهوش `gradle-wrapper.jar`).
-3. يفك تشفير مفتاح التوقيع من الـ Secrets.
+3. يجمع أجزاء مفتاح التوقيع الثلاثة من الـ Secrets ويفك
+   تشفيرها.
 4. يبني كل وحدات الـ extensions بـ `gradle assembleRelease`
    ويوقعها بالمفتاح الثابت.
 5. يشغل `scripts/generate_index.py` عشان يولد
@@ -1058,8 +1066,9 @@ git push origin main
 ### الـ workflow فشل على GitHub
 
 - افتح تبويب Actions واقرأ أول خطأ أحمر.
-- `SIGNING_KEY is missing`: الـ Secrets مش مضافين أو اسمهم
-  غلط (الأسماء حساسة لحالة الحروف).
+- `Signing key secrets are missing`: واحد أو أكتر من أسرار
+  أجزاء مفتاح التوقيع مش مضاف أو اسمه غلط (الأسماء حساسة
+  لحالة الحروف).
 - خطأ ترجمة Kotlin: غالبًا خطأ كتابة أو import ناقص؛ الرسالة
   بتقول الملف والسطر.
 - `APK not found`: اسم الـ APK في `extension.json` مش مطابق
