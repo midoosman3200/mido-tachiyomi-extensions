@@ -106,8 +106,9 @@ object AzoraFlyParser {
                     ?: document.selectFirst("meta[property=og:title]")?.attr("content")
                     ?: "",
             ),
-            thumbnailUrl = document.selectFirst("meta[property=og:image]")
-                ?.attr("content")?.takeIf { it.isNotBlank() },
+            // og:image is a wide banner on this site; returning null keeps
+            // the portrait cover already shown while browsing.
+            thumbnailUrl = null,
             description = extractDescription(document),
             genre = document.select("a[href*=genres=]")
                 .map { it.text().trim() }
