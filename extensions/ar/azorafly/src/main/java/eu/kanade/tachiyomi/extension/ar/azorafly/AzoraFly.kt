@@ -13,6 +13,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import okhttp3.Response
 import org.jsoup.Jsoup
+import org.json.JSONObject
 import org.jsoup.nodes.Document
 import rx.Observable
 
@@ -62,7 +63,7 @@ class AzoraFly : HttpSource() {
     // ----------------------------------------------------------------- search
 
     override fun searchMangaRequest(page: Int, query: String, filters: FilterList): Request =
-        GET(searchUrl(page, query, filters, "search"), headers)
+        GET(searchUrl(page, query, filters), headers)
 
     override fun searchMangaParse(response: Response): MangasPage =
         archiveParse(response)
@@ -77,46 +78,14 @@ class AzoraFly : HttpSource() {
         )
     }
 
-    /**
-     * The archive search parameter is not documented by the site, so try the
-     * common parameter names and accept the first response whose titles
-     * actually match the query (an ignored parameter returns the unfiltered
-     * archive, which this check rejects).
-     */
-    override fun fetchSearchManga(page: Int, query: String, filters: FilterList): Observable<MangasPage> {
-        if (query.isBlank()) return super.fetchSearchManga(page, query, filters)
-        return Observable.fromCallable {
-            for (parameter in SEARCH_PARAMETERS) {
-                val result = client.newCall(GET(searchUrl(page, query, filters, parameter), headers))
-                    .execute().use { searchMangaParse(it) }
-                if (result.mangas.any { titleMatches(it.title, query) }) {
-                    return@fromCallable result
-                }
-            }
-            MangasPage(emptyList(), false)
-        }
-    }
-
-    private fun searchUrl(page: Int, query: String, filters: FilterList, parameter: String): String {
+    private fun searchUrl(page: Int, query: String, filters: FilterList): String {
         val url = "$baseUrl/series".toHttpUrl().newBuilder()
             .addQueryParameter("page", page.toString())
-        if (query.isNotBlank()) url.addQueryParameter(parameter, query)
+        if (query.isNotBlank()) url.addQueryParameter("searchTerm", query)
         val genre = filters.filterIsInstance<GenreFilter>().firstOrNull()
         genre?.selectedGenreId()?.let { url.addQueryParameter("genres", "+$it") }
         return url.build().toString()
     }
-
-    private fun titleMatches(title: String, query: String): Boolean {
-        val normalizedTitle = normalize(title)
-        return normalize(query).split(" ")
-            .filter { it.length >= 2 }
-            .any { normalizedTitle.contains(it) }
-    }
-
-    private fun normalize(text: String): String = text.lowercase()
-        .replace(Regex("[^\\p{L}\\p{N} ]"), " ")
-        .replace(Regex("\\s+"), " ")
-        .trim()
 
     override fun getFilterList(): FilterList = FilterList(
         Filter.Header("التصنيف (من أرشيف الموقع)"),
@@ -165,36 +134,97 @@ class AzoraFly : HttpSource() {
         AzoraFlyParser.parseChapters(response.asDocument()).map { it.toSChapter() }
 
     /**
-     * The series page server-renders only the newest chapters (about 25).
-     * If a full first batch was returned, probe ?page=2,3,... and merge any
-     * additional chapters; probing stops as soon as a page adds nothing new,
-     * so an ignored parameter costs a single extra request.
+     * The series page server-renders only the newest 25 chapters, and
+     * ?page= does not paginate them. The site's public API does:
+     * /api/query?searchTerm=<title> resolves the post id for the slug, then
+     * /api/chapters?postId=<id>&take=100&skip=<n> pages through all
+     * chapters. Locked/paid chapters keep their lock marker; nothing is
+     * bypassed. Any API failure falls back to the HTML chapter list.
      */
     @Suppress("OVERRIDE_DEPRECATION")
     override fun fetchChapterList(manga: SManga): Observable<List<SChapter>> =
         Observable.fromCallable {
-            val first = client.newCall(chapterListRequest(manga)).execute()
-                .use { chapterListParse(it) }
-            if (first.size < CHAPTER_BATCH_SIZE) return@fromCallable first
-
-            val chapters = LinkedHashMap<String, SChapter>()
-            first.forEach { chapters[it.url] = it }
-            var page = 2
-            while (page <= MAX_CHAPTER_PAGES) {
-                val extra = try {
-                    client.newCall(GET("$baseUrl${manga.url}?page=$page", headers))
-                        .execute().use { chapterListParse(it) }
-                } catch (e: Exception) {
-                    break
-                }
-                val newOnes = extra.filter { it.url !in chapters }
-                if (newOnes.isEmpty()) break
-                newOnes.forEach { chapters[it.url] = it }
-                if (newOnes.size < CHAPTER_BATCH_SIZE) break
-                page++
+            try {
+                fetchChaptersFromApi(manga).takeIf { it.isNotEmpty() }
+                    ?: client.newCall(chapterListRequest(manga)).execute()
+                        .use { chapterListParse(it) }
+            } catch (e: Exception) {
+                client.newCall(chapterListRequest(manga)).execute()
+                    .use { chapterListParse(it) }
             }
-            chapters.values.sortedByDescending { it.chapter_number }
         }
+
+    private fun fetchChaptersFromApi(manga: SManga): List<SChapter> {
+        val slug = manga.url.trim('/').substringAfterLast('/')
+        val queryUrl = "$API_BASE/api/query".toHttpUrl().newBuilder()
+            .addQueryParameter("searchTerm", manga.title)
+            .addQueryParameter("page", "1")
+            .addQueryParameter("perPage", "20")
+            .build().toString()
+        val queryJson = JSONObject(getString(queryUrl))
+        val posts = queryJson.optJSONArray("posts") ?: return emptyList()
+        var postId: Long? = null
+        for (i in 0 until posts.length()) {
+            val post = posts.optJSONObject(i) ?: continue
+            if (post.optString("slug") == slug) {
+                postId = post.optLong("id")
+                break
+            }
+        }
+        val id = postId ?: return emptyList()
+
+        val chapters = LinkedHashMap<String, SChapter>()
+        var skip = 0
+        while (skip <= MAX_CHAPTER_SKIP) {
+            val url = "$API_BASE/api/chapters".toHttpUrl().newBuilder()
+                .addQueryParameter("postId", id.toString())
+                .addQueryParameter("take", CHAPTER_PAGE_SIZE.toString())
+                .addQueryParameter("skip", skip.toString())
+                .build().toString()
+            val array = JSONObject(getString(url))
+                .optJSONObject("post")?.optJSONArray("chapters") ?: break
+            if (array.length() == 0) break
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val chapterSlug = item.optString("slug")
+                if (chapterSlug.isBlank()) continue
+                val number = item.optDouble("number", -1.0).toFloat()
+                val locked = item.optBoolean("isLocked") ||
+                    item.optBoolean("isPermanentlyLocked") ||
+                    (item.optInt("price", 0) > 0 && !item.optBoolean("isAccessible"))
+                val numberText = if (number % 1f == 0f) number.toInt().toString() else number.toString()
+                val title = item.optString("title").trim()
+                val name = when {
+                    title.isNotEmpty() && title != "null" -> title
+                    else -> "الفصل $numberText"
+                }
+                val path = "/series/$slug/$chapterSlug"
+                chapters[path] = SChapter.create().also {
+                    it.url = path
+                    it.name = if (locked) "🔒 $name" else name
+                    it.chapter_number = number
+                    it.date_upload = parseIsoDate(item.optString("createdAt"))
+                }
+            }
+            if (array.length() < CHAPTER_PAGE_SIZE) break
+            skip += CHAPTER_PAGE_SIZE
+        }
+        return chapters.values.sortedByDescending { it.chapter_number }
+    }
+
+    private fun getString(url: String): String =
+        client.newCall(GET(url, headers)).execute().use { response ->
+            if (!response.isSuccessful) throw Exception("HTTP ${response.code} من AzoraFly API")
+            response.body?.string().orEmpty()
+        }
+
+    private fun parseIsoDate(value: String): Long = try {
+        java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }.parse(value)?.time ?: 0L
+    } catch (e: Exception) {
+        0L
+    }
 
     // ------------------------------------------------------------------ pages
 
@@ -241,8 +271,8 @@ class AzoraFly : HttpSource() {
     }
 
     companion object {
-        private val SEARCH_PARAMETERS = listOf("search", "q", "searchTerm", "query", "title")
-        private const val CHAPTER_BATCH_SIZE = 25
-        private const val MAX_CHAPTER_PAGES = 12
+        private const val API_BASE = "https://api.azorafly.com"
+        private const val CHAPTER_PAGE_SIZE = 100
+        private const val MAX_CHAPTER_SKIP = 5000
     }
 }

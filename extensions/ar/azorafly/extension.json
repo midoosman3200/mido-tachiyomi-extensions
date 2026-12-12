@@ -1,10 +1,10 @@
 {
   "name": "Tachiyomi: AzoraFly",
   "pkg": "eu.kanade.tachiyomi.extension.ar.azorafly",
-  "apk": "tachiyomi-ar.azorafly-v1.4.1.apk",
+  "apk": "tachiyomi-ar.azorafly-v1.4.2.apk",
   "lang": "ar",
   "code": 1,
-  "version": "1.4.1",
+  "version": "1.4.2",
   "nsfw": 0,
   "iconLetter": "A",
   "iconBackground": "#0F766E",

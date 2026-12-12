@@ -6,7 +6,7 @@ plugins {
 // Extension identity. Keep extension.json in sync with these values;
 // scripts/generate_index.py reads extension.json to build index.min.json.
 val extName = "AzoraFly"
-val extVersionCode = 1
+val extVersionCode = 2
 val libVersion = "1.4"
 
 android {
